@@ -46,22 +46,19 @@ def log(*args):
 def _unescape_escapes(text: Optional[str]) -> Optional[str]:
     """Convert common escaped sequences (e.g. "\\n") into actual characters.
 
-    Tries a unicode-escape decode first, falls back to manual replacements.
-    This fixes cases where generated text contains literal backslash sequences
-    that should be rendered as newlines/tabs when displayed or saved.
+    Only performs targeted replacements of literal backslash sequences.
+    A full unicode_escape round-trip must NOT be used here: it reinterprets
+    UTF-8 bytes as latin-1 and corrupts non-ASCII characters (e.g. "ö" -> "Ã¶").
     """
     if text is None:
         return None
     if not isinstance(text, str):
         return text
-    try:
-        # unicode_escape will convert sequences like \n, \t, etc. into actual
-        # control characters. Wrap in bytes to avoid accidental changes when
-        # the string already contains real unicode escapes.
-        return bytes(text, "utf-8").decode("unicode_escape")
-    except Exception:
-        # Fallback: do manual replacements for the most common escapes
-        return text.replace('\\n', '\n').replace('\\r', '\r').replace('\\t', '\t').replace('\\\\', '\\')
+    return (text.replace('\\r\\n', '\n')
+                .replace('\\n', '\n')
+                .replace('\\r', '\r')
+                .replace('\\t', '\t')
+                .replace('\\\\', '\\'))
 
 
 class ResearchProgress(TypedDict):
@@ -254,9 +251,16 @@ async def write_final_report(
     prompt: str,
     learnings: List[str],
     visited_urls: List[str],
-    learnings_with_provenance: Optional[List[Dict[str, Any]]] = None
+    learnings_with_provenance: Optional[List[Dict[str, Any]]] = None,
+    use_reflection: Optional[bool] = None
 ) -> str:
-    """Write final research report"""
+    """Write final research report.
+
+    If use_reflection is enabled (explicitly or via the USE_REFLECTION env
+    var), the draft report goes through a reflection + revision pass before
+    the sources/provenance sections are appended. When disabled (the
+    default), the baseline pipeline runs unchanged.
+    """
     
     learnings_string = "\n".join([f"<learning>\n{learning}\n</learning>" for learning in learnings])
     
@@ -281,6 +285,33 @@ async def write_final_report(
         result = parse_response(response)
         
         report = result.get("report_markdown", "")
+
+        # Optional reflection + revision pass on the draft body, before the
+        # sources/provenance sections are appended
+        if use_reflection is None:
+            from .reflection import reflection_enabled
+            use_reflection = reflection_enabled()
+        if use_reflection and report:
+            try:
+                from .reflection import reflect_on_report, revise_report
+                log("Reflecting on draft report...")
+                feedback = await reflect_on_report(
+                    query=prompt,
+                    draft_report=report,
+                    learnings=learnings,
+                    learnings_with_provenance=learnings_with_provenance,
+                    visited_urls=visited_urls
+                )
+                log(f"Reflection feedback: {json.dumps(feedback.to_dict(), indent=2)}")
+                report = await revise_report(
+                    query=prompt,
+                    draft_report=report,
+                    feedback=feedback,
+                    learnings=learnings,
+                    learnings_with_provenance=learnings_with_provenance
+                )
+            except Exception as e:
+                log(f"Warning: Reflection step failed, keeping draft report: {e}")
 
         # Append sources
         urls_section = f"\n\n## Sources\n\n" + "\n".join([f"- {url}" for url in visited_urls])
@@ -415,20 +446,28 @@ async def deep_research(
                     limit=5
                 )
                 
-                log(f"DEBUG: Firecrawl search result for '{serp_query.query}': success={getattr(result, 'success', False)}")
+                log(f"DEBUG: Firecrawl search completed for '{serp_query.query}'")
                 
                 # Extract URLs and scrape content
                 new_urls = []
                 scraped_contents = []
                 
-                # Handle SearchResponse object
+                # Handle SearchResponse object across firecrawl-py versions:
+                # old clients return .data (list of dicts), firecrawl-py >= 2.x
+                # returns .web (list of SearchResultWeb objects)
                 data_items = []
-                if hasattr(result, 'data') and result.data:
+                web_results = getattr(result, 'web', None)
+                if web_results:
+                    data_items = [
+                        {"url": getattr(w, 'url', None), "title": getattr(w, 'title', '')}
+                        for w in web_results
+                    ]
+                elif hasattr(result, 'data') and result.data:
                     data_items = result.data
                 elif hasattr(result, 'model_dump'):
                     result_dict = result.model_dump()
-                    data_items = result_dict.get("data", [])
-                
+                    data_items = result_dict.get("data") or result_dict.get("web") or []
+
                 for item in data_items:
                     if "url" in item and item["url"]:
                         url = item["url"]

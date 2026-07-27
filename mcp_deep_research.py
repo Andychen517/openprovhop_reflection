@@ -40,8 +40,7 @@ except ImportError as e:
 server = Server("deep-research")
 
 
-@server.call_tool()
-async def deep_web_research(_name: str, arguments: dict) -> Sequence[TextContent]:
+async def deep_web_research(arguments: dict) -> Sequence[TextContent]:
     """
     Perform deep web research on any topic using iterative search and analysis.
     
@@ -147,8 +146,7 @@ async def deep_web_research(_name: str, arguments: dict) -> Sequence[TextContent
         )]
 
 
-@server.call_tool()
-async def generate_research_questions(_name: str, arguments: dict) -> Sequence[TextContent]:
+async def generate_research_questions(arguments: dict) -> Sequence[TextContent]:
     """
     Generate clarifying follow-up questions for a research topic.
     
@@ -190,6 +188,25 @@ async def generate_research_questions(_name: str, arguments: dict) -> Sequence[T
         return [TextContent(
             type="text",
             text=error_msg
+        )]
+
+
+@server.call_tool()
+async def handle_call_tool(name: str, arguments: dict) -> Sequence[TextContent]:
+    """Dispatch tool calls to the matching handler by tool name.
+
+    Note: @server.call_tool() registers a single handler (later registrations
+    override earlier ones), so all tools must be routed through this function.
+    """
+    arguments = arguments or {}
+    if name == "deep_web_research":
+        return await deep_web_research(arguments)
+    elif name == "generate_research_questions":
+        return await generate_research_questions(arguments)
+    else:
+        return [TextContent(
+            type="text",
+            text=f"Error: Unknown tool '{name}'"
         )]
 
 

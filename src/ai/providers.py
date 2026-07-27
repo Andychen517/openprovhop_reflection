@@ -82,7 +82,31 @@ class AIProvider:
         raise ValueError("No model found. Please set at least one API key.")
 
     def generate_object(self, system_prompt: str, user_prompt: str, schema: dict, timeout: int = 60):
-        """Generate structured output using the best available model"""
+        """Generate structured output using the best available model.
+
+        Retries on API errors and unparseable/empty responses (common with
+        rate-limited free-tier models) before giving up.
+        """
+        import time
+        max_retries = 3
+        last_error = None
+        for attempt in range(max_retries):
+            try:
+                response = self._generate_object_once(system_prompt, user_prompt, schema, timeout)
+                # Validate the response is parseable before returning it;
+                # rate-limited providers sometimes return empty choices
+                parse_structured_response(response)
+                return response
+            except Exception as e:
+                last_error = e
+                if attempt < max_retries - 1:
+                    wait = 3 if attempt == 0 else 10
+                    print(f"LLM call failed (attempt {attempt + 1}/{max_retries}): {e}. Retrying in {wait}s...")
+                    time.sleep(wait)
+        raise last_error
+
+    def _generate_object_once(self, system_prompt: str, user_prompt: str, schema: dict, timeout: int = 60):
+        """Single structured-output attempt against the best available model"""
         client, model_name = self.get_model()
         
         # For OpenAI models, use structured outputs

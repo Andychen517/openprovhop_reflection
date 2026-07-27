@@ -6,6 +6,31 @@ An AI-powered research assistant that performs iterative, deep research on any t
 
 The goal is to provide the simplest implementation of a deep research agent that can refine its research direction over time and dive deep into any topic. Optimized for ease of use and understanding.
 
+---
+
+## 🔍 This fork: reflection + revision ablation (openprovhop_reflection)
+
+This repository extends the upstream
+[Finance-LLMs/deep-research-python](https://github.com/Finance-LLMs/deep-research-python)
+with a **reflection + revision pass** on the final report, and a **controlled
+two-arm ablation** proving its effect on citation correctness (watermark
+questions: baseline 60.0/64.3 → reflection **70.0/73.3**, ScholarQABench
+sentence-level NLI evaluation; the same experiment also mapped the
+question-type boundary of that evaluation method).
+
+- Added code: `src/reflection.py` (five-class self-review + revision,
+  `USE_REFLECTION` switch, **off by default** to protect the baseline),
+  integration in `src/deep_research.py`, the two-arm batch runner
+  `run_benchmark.py`, sealing tests `tests/test_reflection.py`, and a live
+  demo `examples/example_reflection.py`.
+- Experiment data, results and the full write-up:
+  **[reflection_ablation/](reflection_ablation/README.md)** (English) ·
+  [说明.txt](reflection_ablation/说明.txt) (中文).
+- A downstream research-proposal generator built on these reports lives in a
+  separate repository: **plan_generator**.
+
+---
+
 ## Features
 
 - **🔄 Iterative Research**: Performs deep research by iteratively generating search queries, processing results, and diving deeper based on findings
@@ -200,6 +225,37 @@ if result.learnings_with_provenance:
         print(f"Confidence: {provenance['confidence_score']:.1%}")
 ```
 
+### Reflection & Revision (Optional)
+
+An optional post-generation quality pass on the final report:
+
+```
+question → research → draft report → reflection → revision → final report
+```
+
+The reflection step critiques the draft against the research question and the collected
+evidence (learnings + provenance), returning structured feedback: coverage gaps,
+unsupported claims, citation/evidence-support issues, contradictions, and actionable
+revision instructions. The revision step then rewrites the draft accordingly, preserving
+supported claims and valid citations without introducing new unsupported claims.
+
+Disabled by default so the baseline pipeline runs unchanged (useful for ablation studies):
+
+```bash
+USE_REFLECTION=true   # Enable reflection + revision (default: false)
+```
+
+Or programmatically:
+
+```python
+from src.deep_research import write_final_report
+
+report = await write_final_report(
+    prompt, learnings, visited_urls, learnings_with_provenance,
+    use_reflection=True  # overrides the env var; False forces baseline
+)
+```
+
 ## Configuration
 
 | Variable | Description | Default | Options |
@@ -218,6 +274,8 @@ if result.learnings_with_provenance:
 | `USE_RERANKING` | Enable retrieval processing | `true` | true/false |
 | `DEDUP_THRESHOLD` | Deduplication threshold | `0.9` | 0.0-1.0 |
 | `MIN_YEAR` | Minimum document year | `2020` | 2000-2025 |
+| **Report Quality** | | | |
+| `USE_REFLECTION` | Reflection + revision pass on final report | `false` | true/false |
 | **Performance** | | | |
 | `FIRECRAWL_CONCURRENCY` | Concurrent requests | `2` | 1-10 |
 | `CONTEXT_SIZE` | Max context size | `128000` | Number |

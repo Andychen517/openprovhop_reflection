@@ -1,0 +1,3 @@
+[
+  "Based on existing literature, propose a metric scheme for evaluating and analyzing the performance of LLM-based AI agent systems on scientific literature review tasks. Survey what metrics are used in published work (e.g., citation accuracy, factual consistency, coverage, ROUGE, rubric-based scoring, human evaluation protocols), explain what each metric measures, its known limitations, and which papers or benchmarks use it. Conclude with a recommended metric combination and justify it from the literature."
+]

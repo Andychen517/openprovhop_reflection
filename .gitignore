@@ -46,3 +46,11 @@ bun.lockb
 # Cache
 src/__pycache__/
 src/ai/__pycache__/
+
+# --- fork additions (openprovhop_reflection) ---
+__pycache__/
+*.pyc
+archive/
+/benchmark_results*/
+# plan_gen is a separate nested repository (published as plan_generator)
+plan_gen/

@@ -36,17 +36,20 @@ class LearningWithProvenance(TypedDict):
 class ProvenanceRecord:
     """
     Complete provenance record for a learning
-    
+
     Attributes:
         learning: The summarized insight/learning
         source_url: URL of the source document
         source_snippet: 1-2 sentence excerpt supporting the learning
         confidence: Confidence score (0-1), None if not calculated
+        source_context: Larger excerpt around the snippet (for evidence-based
+            evaluation, e.g. citation entailment checks), None if not captured
     """
     learning: str
     source_url: str
     source_snippet: str
     confidence: Optional[float] = None
+    source_context: Optional[str] = None
     
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary"""
@@ -136,12 +139,77 @@ def extract_supporting_snippet(
         best_sentences = sentences[:max_sentences]
     
     snippet = ' '.join(best_sentences).strip()
-    
+
     # Truncate if too long
     if len(snippet) > context_chars:
         snippet = snippet[:context_chars].rsplit(' ', 1)[0] + '...'
-    
+
     return snippet
+
+
+def extract_supporting_context(
+    learning: str,
+    document_text: str,
+    window_chars: int = 750
+) -> str:
+    """
+    Extract a larger passage around the best-matching content for the learning.
+
+    Unlike extract_supporting_snippet (1-2 sentences for display), this returns
+    a window of surrounding text suitable as evidence for entailment-based
+    citation evaluation, where a too-short passage under-supports the claim.
+
+    Args:
+        learning: The summarized learning/insight
+        document_text: Full text of the source document
+        window_chars: Approximate size of the context window
+
+    Returns:
+        Passage of ~window_chars centered on the best-matching sentence
+    """
+    if not document_text:
+        return ""
+
+    if len(document_text) <= window_chars:
+        return document_text.strip()
+
+    learning_lower = learning.lower()
+
+    common_words = {'that', 'this', 'with', 'from', 'have', 'been', 'were',
+                   'will', 'their', 'there', 'about', 'which', 'when', 'where'}
+    key_terms = [
+        word for word in re.findall(r'\b\w+\b', learning_lower)
+        if len(word) >= 4 and word not in common_words
+    ]
+
+    sentences = re.split(r'(?<=[.!?])\s+', document_text)
+
+    # Find the character offset of the best-scoring sentence
+    best_score = 0
+    best_offset = 0
+    offset = 0
+    for sentence in sentences:
+        if key_terms:
+            sentence_lower = sentence.lower()
+            score = sum(1 for term in key_terms if term in sentence_lower)
+            if score > best_score:
+                best_score = score
+                best_offset = offset
+        offset += len(sentence) + 1
+
+    # Center the window on the best sentence
+    start = max(0, best_offset - window_chars // 3)
+    end = min(len(document_text), start + window_chars)
+    start = max(0, end - window_chars)
+
+    context = document_text[start:end]
+    # Trim to word boundaries at the cut edges
+    if start > 0:
+        context = context.split(' ', 1)[-1]
+    if end < len(document_text):
+        context = context.rsplit(' ', 1)[0] + '...'
+
+    return context.strip()
 
 
 def track_learning_provenance(
@@ -188,19 +256,23 @@ def track_learning_provenance(
             if best_doc:
                 content = best_doc.get('markdown', '') or best_doc.get('content', '')
                 best_snippet = extract_supporting_snippet(learning, content)
+                best_context = extract_supporting_context(learning, content)
                 doc_url = best_doc.get('url', source_url or 'Unknown source')
             else:
                 best_snippet = "Source document not available"
+                best_context = None
                 doc_url = source_url or 'Unknown source'
         else:
             best_snippet = "Source document not available"
+            best_context = None
             doc_url = source_url or 'Unknown source'
-        
+
         record = ProvenanceRecord(
             learning=learning,
             source_url=doc_url,
             source_snippet=best_snippet,
-            confidence=None  # Can be set later if confidence scoring is implemented
+            confidence=None,  # Can be set later if confidence scoring is implemented
+            source_context=best_context
         )
         
         provenance_records.append(record)
