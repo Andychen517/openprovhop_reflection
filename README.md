@@ -23,6 +23,11 @@ question-type boundary of that evaluation method).
   integration in `src/deep_research.py`, the two-arm batch runner
   `run_benchmark.py`, sealing tests `tests/test_reflection.py`, and a live
   demo `examples/example_reflection.py`.
+- **Scope note:** the reflection pass runs wherever the report is built via
+  `write_final_report` — the CLI (`python -m src.run`), the REST API
+  (`src/api.py`), and the benchmark runner. The **web dashboard is *not*
+  covered**: it assembles its report through a separate code path and never
+  invokes the reflection pass, regardless of `USE_REFLECTION`.
 - Experiment data, results and the full write-up:
   **[reflection_ablation/](reflection_ablation/README.md)** (English) ·
   [说明.txt](reflection_ablation/说明.txt) (中文).

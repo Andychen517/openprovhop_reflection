@@ -37,7 +37,7 @@ methodological finding.
 | File | Role |
 |---|---|
 | `src/reflection.py` | Reflection + revision proper: five-class checks, 0-indexed evidence to prevent citation renumbering, format-preserving revision, silent fallback on error |
-| `src/deep_research.py` | Integration point: inside `write_final_report`, after the draft, before the provenance appendix; `USE_REFLECTION` switch, **off by default** |
+| `src/deep_research.py` | Integration point: inside `write_final_report`, after the draft, before the provenance appendix; `USE_REFLECTION` switch, **off by default**. Covers the CLI, the REST API and the benchmark runner; the **web dashboard is not covered** (it builds its report via a separate path and never calls the reflection pass) |
 | `run_benchmark.py` | Two-arm batch runner: one retrieval per question, both arms share the evidence; emits ScholarQABench-format predictions |
 | `tests/test_reflection.py` | Sealing unit tests (10 cases, fully mocked, zero network): lock the premise "switch defaults off; the baseline path never touches reflection code" |
 | `examples/example_reflection.py` | Live demo: a draft with 4 planted errors (number contradiction / fabricated fact / wrong attribution / coverage gap) — watch reflection catch and revision fix them |
