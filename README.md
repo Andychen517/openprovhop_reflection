@@ -32,7 +32,8 @@ question-type boundary of that evaluation method).
   **[reflection_ablation/](reflection_ablation/README.md)** (English) ·
   [说明.txt](reflection_ablation/说明.txt) (中文).
 - A downstream research-proposal generator built on these reports lives in a
-  separate repository: **plan_generator**.
+  separate repository:
+  **[plan_generator](https://github.com/Andychen517/plan_generator)**.
 
 ---
 
